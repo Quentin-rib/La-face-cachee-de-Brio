@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         La face cachée de Brio
 // @namespace    lecteur-brio
-// @version      1.5.1
-// @description  Tout-en-un pour Brio : thèmes (Festival, Canadien, synthwave, saisons, météo), horaire du Festival de Sciences et Génie selon ton bac, panneau des échéances et du calendrier (vues jour, semaine, mois, couleur par cours, tableau de bord de la session), note cumulée et cote de chaque cours, note à viser sur la page Résultats (avec le seuil des examens). Lecture seule, rien n'est modifié sur Brio.
+// @version      1.5.2
+// @description  Tout-en-un pour Brio : thèmes (Festival, Canadien, synthwave, saisons, météo), horaire du Festival de Sciences et Génie selon ton bac, panneau des échéances et du calendrier (vues jour, semaine, mois, couleur par cours, tableau de bord de la session), note à viser sur la page Résultats (avec le seuil des examens). Lecture seule, rien n'est modifié sur Brio.
 // @match        https://www.brioeducation.ca/*
 // @homepageURL  https://github.com/Quentin-rib/La-face-cachee-de-Brio
 // @updateURL    https://raw.githubusercontent.com/Quentin-rib/La-face-cachee-de-Brio/main/brio-festival.user.js
@@ -2355,51 +2355,11 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
       return trouve ? trouve[0] : bareme[bareme.length - 1][0];
     }
   
-    const STYLE_NOTE = "display:flex;align-items:center;gap:14px;margin-left:20px;padding:7px 15px;"
-      + "border-radius:9px;text-decoration:none;line-height:1.25;white-space:nowrap;"
-      + "background:var(--lbt-surface2,#eef2f6);color:var(--lbt-titre2,var(--lbt-titre,#0f263e));";
-    const TITRE_NOTE = `<span style="display:block;font-size:17px;opacity:.75">Note cumulée</span>`;
-  
-    function remplirNote(lien, r, bareme) {
-      const note = nombre(premier(r, "noteCumulee.valeur"));
-      const sur = nombre(premier(r, "ponderationCumulee.valeur"));
-      if (note === null || !sur) {
-        lien.innerHTML = `<span>${TITRE_NOTE}<span style="font-size:20px">Aucune note pour l'instant</span></span>`;
-        return;
-      }
-      const pct = (note / sur) * 100;
-      const lettre = lettrePour(pct, bareme);
-      lien.innerHTML = `<span>${TITRE_NOTE}<span style="font-size:22px"><b>${fmtNombre(note, 2)}/${fmtNombre(sur, 2)}</b>`
-        + ` · ${fmtNombre(pct, 1)} %</span></span>`
-        + `<span style="font-size:38px;font-weight:700;line-height:1;color:var(--lbt-accent,#0e67d6)">${lettre}</span>`;
-      lien.title = `Note cumulée : ${fmtNombre(note, 2)} sur ${fmtNombre(sur, 2)} points évalués jusqu'ici `
-        + `(${fmtNombre(pct, 1)} %), soit ${lettre} selon le barème du cours`;
-    }
-  
+    // Retiré en 1.5.2 : la note cumulée n'est plus affichée dans la liste « Sites de cours ».
+    // On enlève seulement une pastille qui resterait d'une version précédente.
     function poserNotes() {
-      if (!location.pathname.startsWith("/mon-espace/")) return;
-      document.querySelectorAll("article[data-id-site]").forEach((article) => {
-        const enseignants = article.querySelector(".p-liste-enseignants");
-        const idSite = article.dataset.idSite;
-        if (!enseignants || !idSite) return;
-        const deja = enseignants.querySelector(".lbt-note-cours");
-        if (deja && deja.dataset.site === idSite) return;
-        if (deja) deja.remove();
-        const lien = document.createElement("a");
-        lien.className = "lbt-note-cours";
-        lien.dataset.site = idSite;
-        lien.href = `/sites/${idSite}/resultats/`;
-        lien.setAttribute("style", STYLE_NOTE);
-        lien.innerHTML = `<span>${TITRE_NOTE}<span style="font-size:20px">…</span></span>`;
-        enseignants.appendChild(lien);
-        const groupe = article.querySelector(".p-espace-partenaire-formation-utilisateur-multi__nom-groupe");
-        const codeCours = ((groupe && groupe.textContent) || "").match(/[A-Z]{2,4}-\d{4}/);
-        Promise.all([noteDuSite(idSite), baremeDuSite(idSite, codeCours && codeCours[0])])
-          .then(([r, bareme]) => remplirNote(lien, r, bareme))
-          .catch(() => { lien.style.display = "none"; }); // pas de résultats accessibles pour ce cours : on n'affiche rien
-      });
+      document.querySelectorAll(".lbt-note-cours").forEach((n) => n.remove());
     }
-  
     // Page « Résultats » d'un cours : note à viser sur chaque évaluation pas encore notée ---------
     //   Calcul : quel pourcentage obtenir, partout pareil, sur les évaluations restantes
     //   pour atteindre la cote juste au-dessus de la cote actuelle.

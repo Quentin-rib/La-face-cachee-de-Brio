@@ -7,7 +7,6 @@ Un script, **« La face cachée de Brio »**, qui améliore l'affichage de [Brio
 - **Échéances et calendrier :** un panneau avec les remises des 30 prochains jours (et un bouton pour voir les 30 suivants), le calendrier de tous tes cours et des liens directs vers les évaluations. Le bouton « 📅 Ajouter à mon agenda » de l'onglet Calendrier exporte tes remises vers Google Agenda, Apple Calendrier, Samsung Calendrier ou Outlook.
 - **Vues et couleurs (nouveau, 1.5.0) :** le calendrier s'affiche par jour, par semaine ou par mois, chaque cours a la couleur de ton choix, et un émoji distingue les examens (📝) des remises (📤).
 - **Tableau de bord (nouveau, 1.5.0) :** coche ce que tu as fini et vois combien d'examens et de remises il te reste, ta progression dans la session et ta prochaine échéance.
-- **Notes :** ta note cumulée et ta cote à côté de chaque cours dans la liste « Sites de cours ».
 - **Note à viser :** sur la page Résultats d'un cours, le pourcentage à obtenir sur chaque évaluation restante pour monter d'une cote, en tenant compte du seuil de réussite des examens quand le cours en a un.
 
 Tout se passe dans ton navigateur : rien n'est modifié sur Brio et aucune donnée n'est envoyée ailleurs.
