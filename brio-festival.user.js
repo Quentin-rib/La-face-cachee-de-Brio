@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         La face cachée de Brio
 // @namespace    lecteur-brio
-// @version      1.5.0
+// @version      1.5.1
 // @description  Tout-en-un pour Brio : thèmes (Festival, Canadien, synthwave, saisons, météo), horaire du Festival de Sciences et Génie selon ton bac, panneau des échéances et du calendrier (vues jour, semaine, mois, couleur par cours, tableau de bord de la session), note cumulée et cote de chaque cours, note à viser sur la page Résultats (avec le seuil des examens). Lecture seule, rien n'est modifié sur Brio.
 // @match        https://www.brioeducation.ca/*
 // @homepageURL  https://github.com/Quentin-rib/La-face-cachee-de-Brio
@@ -1966,7 +1966,7 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
       .num-jour { font-weight: 550; font-size: 14px; width: 26px; height: 26px; display: flex; align-items: center;
         justify-content: center; border-radius: 50%; }
       .case.auj .num-jour { background: var(--c-bouton); color: var(--c-sur-fonce); }
-      .puce-ev { display: block; font-size: 13px; line-height: 1.25; padding: 2px 5px; border-left: 3px solid var(--c);
+      .puce-ev { display: block; font-size: 13px; line-height: 1.25; padding: 2px 5px; border-left: 6px solid var(--c);
         background: var(--c-fond); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--c-titre2); }
       .puce-ev b { font-weight: 700; }
       .puce-ev.passee { opacity: .55; }
