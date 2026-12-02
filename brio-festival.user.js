@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         La face cachée de Brio
 // @namespace    lecteur-brio
-// @version      1.4.6
+// @version      1.4.7
 // @description  Tout-en-un pour Brio : thèmes (Festival, Canadien, synthwave, saisons, météo), horaire du Festival de Sciences et Génie selon ton bac, panneau des échéances et du calendrier, note cumulée et cote de chaque cours, note à viser sur la page Résultats (avec le seuil des examens). Lecture seule, rien n'est modifié sur Brio.
 // @match        https://www.brioeducation.ca/*
 // @homepageURL  https://github.com/Quentin-rib/Best_Brio
@@ -1235,7 +1235,7 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
 
   // ================================================================
   // 11. BANNIÈRE SELON LE THÈME
-  //     La grande photo en haut des pages de Brio est remplacée par une image dessinée
+  //     La grande photo en haut des pages de Brio (et elle seule) est remplacée par une image dessinée
   //     selon le thème : match du CH, météo, saison, synthwave ou Festival.
   //     L'image est un SVG en data: (Brio bloque les images externes) ; rien n'est envoyé.
   //     « Brio d'origine » remet la photo de Brio.
@@ -1509,13 +1509,22 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
   function trouverBanniere() {
     const deja = document.querySelector('[data-lbt-banniere]');
     if (deja && deja.isConnected) return deja;
+    // Seulement l'image du haut : collée au haut de la page, presque toute la largeur,
+    // et pas une image placée dans le contenu (texte d'une page, annonce, carte de cours…)
     let meilleur = null;
+    let hautMin = Infinity;
     let aire = 0;
+    const largeurPage = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0);
     const essayer = (el) => {
       if (el === document.documentElement || el === document.body || el.closest(IGNORER_B)) return;
+      if (el.closest('article, figure, li, table, [contenteditable], [class*="carte"], [class*="card"], [class*="annonce"], [class*="nouvelle"]')) return;
       const r = el.getBoundingClientRect();
-      if (r.width < 500 || r.height < 100 || r.width / r.height < 2.2 || r.top + window.scrollY > 900) return;
-      if (r.width * r.height > aire) { aire = r.width * r.height; meilleur = el; }
+      const haut = r.top + window.scrollY;
+      if (r.width < Math.max(500, largeurPage * 0.6) || r.height < 100 || r.width / r.height < 2.2 || haut > 350) return;
+      // La plus haute gagne ; à hauteur égale (± 20 px), la plus grande
+      if (haut < hautMin - 20 || (Math.abs(haut - hautMin) <= 20 && r.width * r.height > aire)) {
+        hautMin = Math.min(hautMin, haut); aire = r.width * r.height; meilleur = el;
+      }
     };
     document.querySelectorAll('img').forEach(essayer);
     document.querySelectorAll('[style*="background"], [class*="banniere"], [class*="image"], [class*="entete"], [class*="hero"], [class*="couverture"], header, header *')
