@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name         La face cachée de Brio
 // @namespace    lecteur-brio
-// @version      1.4.7
-// @description  Tout-en-un pour Brio : thèmes (Festival, Canadien, synthwave, saisons, météo), horaire du Festival de Sciences et Génie selon ton bac, panneau des échéances et du calendrier, note cumulée et cote de chaque cours, note à viser sur la page Résultats (avec le seuil des examens). Lecture seule, rien n'est modifié sur Brio.
+// @version      1.5.0
+// @description  Tout-en-un pour Brio : thèmes (Festival, Canadien, synthwave, saisons, météo), horaire du Festival de Sciences et Génie selon ton bac, panneau des échéances et du calendrier (vues jour, semaine, mois, couleur par cours, tableau de bord de la session), note cumulée et cote de chaque cours, note à viser sur la page Résultats (avec le seuil des examens). Lecture seule, rien n'est modifié sur Brio.
 // @match        https://www.brioeducation.ca/*
-// @homepageURL  https://github.com/Quentin-rib/Best_Brio
-// @updateURL    https://raw.githubusercontent.com/Quentin-rib/Best_Brio/main/brio-festival.user.js
-// @downloadURL  https://raw.githubusercontent.com/Quentin-rib/Best_Brio/main/brio-festival.user.js
+// @homepageURL  https://github.com/Quentin-rib/La-face-cachee-de-Brio
+// @updateURL    https://raw.githubusercontent.com/Quentin-rib/La-face-cachee-de-Brio/main/brio-festival.user.js
+// @downloadURL  https://raw.githubusercontent.com/Quentin-rib/La-face-cachee-de-Brio/main/brio-festival.user.js
 // @noframes
 // @run-at       document-start
 // @grant        GM_getValue
@@ -1676,6 +1676,10 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
       return v ? new Date(v) : null;
     }
   
+    /** Examen ou remise, d'après le titre de l'évaluation. */
+    const MOTIF_EXAMEN = /\b(examens?|intra|partiel|partielle)\b/i;
+    const EMOJI = { examen: "📝", remise: "📤" };
+
     /** Toutes les évaluations datées de tous les cours, triées par date. */
     function evenements(cours) {
       const liste = [];
@@ -1689,10 +1693,13 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
             ? `https://www.brioeducation.ca/sites/${c.idSite}/evaluations/${idEval}`
             : `https://www.brioeducation.ca/sites/${c.idSite}/evaluations`;
   
+          const titre = premier(ev, "titre", "titreAbrege") || "Évaluation";
           liste.push({
             cours: c,
-            titre: premier(ev, "titre", "titreAbrege") || "Évaluation",
+            titre,
             date: d,
+            examen: MOTIF_EXAMEN.test(titre),
+            cle: `${c.idSite}:${idEval || titre + "@" + d.toISOString()}`,
             poids: ev.formative ? "formatif" : nombre(premier(ev, "ponderation.valeur")),
             equipe: ev.modeTravail === "EQUIPE",
             url,
@@ -1788,11 +1795,24 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
         .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
       sites.forEach((s, i) => {
         s.court = COURTS[s.idSite] || s.nom.split(" ")[0];
-        s.couleur = COULEURS[i % COULEURS.length];
+        s.couleurDefaut = COULEURS[i % COULEURS.length];
+        s.couleur = lirePerso(CLE_COULEURS)[s.idSite] || s.couleurDefaut;
       });
       return Promise.all(sites.map((s) => chargerCours(s, idUtilisateur)));
     }
   
+    // Réglages mémorisés dans le navigateur (couleurs des cours, éléments cochés, vue du calendrier)
+    const CLE_COULEURS = "brio-couleurs-cours";
+    const CLE_FAITS = "brio-faits";
+    const CLE_VUE_CAL = "brio-vue-calendrier";
+    function lirePerso(cle, defaut = {}) {
+      try { const v = typeof GM_getValue === "function" ? GM_getValue(cle, null) : null; return v == null ? defaut : v; }
+      catch (e) { return defaut; }
+    }
+    function ecrirePerso(cle, v) { try { if (typeof GM_setValue === "function") GM_setValue(cle, v); } catch (e) { /* rien */ } }
+    const faits = lirePerso(CLE_FAITS);
+    const estFait = (e) => !!faits[e.cle];
+
     // Cache de session : évite de refaire les requêtes à chaque changement de page.
     let memoire = null;
     async function donnees(forcer) {
@@ -1952,6 +1972,39 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
       .puce-ev.passee { opacity: .55; }
       .points { display: none; gap: 3px; flex-wrap: wrap; }
       .detail { margin-top: 22px; }
+      .emoji { font-style: normal; margin-right: 4px; }
+      .remise.faite { opacity: .55; }
+      .remise.faite h3 { text-decoration: line-through; }
+      .vues { display: inline-flex; border: 1px solid var(--c-accent); border-radius: 4px; overflow: hidden; }
+      .vues button { border: 0; background: var(--c-surface); color: var(--c-accent); padding: 7px 12px; cursor: pointer;
+        font: 550 15px var(--f-texte); }
+      .vues button + button { border-left: 1px solid var(--c-accent); }
+      .vues button.actif, .vues button:hover { background: var(--c-bouton); color: var(--c-sur-fonce); }
+      .legende label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+      input[type=color] { width: 22px; height: 22px; padding: 0; border: 1px solid var(--c-bordure); border-radius: 4px;
+        background: none; cursor: pointer; }
+      .semaine { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--c-fond2);
+        box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+      .semaine .case { min-height: 260px; }
+      .semaine .puce-ev { white-space: normal; }
+      .tuiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+      .tuile { padding: 14px 16px; }
+      .tuile .valeur { font-family: var(--f-titre); font-weight: 700; font-size: 30px; color: var(--c-titre); line-height: 1.15; margin-top: 4px; }
+      .tuile .petit { font-size: 14px; color: var(--c-discret); margin-top: 2px; }
+      .barre { height: 6px; background: var(--c-fond2); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+      .barre i { display: block; height: 100%; background: var(--c-bouton); }
+      .a-faire { display: flex; align-items: center; gap: 12px; padding: 10px 14px; margin-bottom: 6px; cursor: pointer; }
+      .a-faire input { width: 18px; height: 18px; flex: none; cursor: pointer; accent-color: var(--c-bouton); }
+      .a-faire .texte { flex: 1; min-width: 0; }
+      .a-faire .meta { color: var(--c-discret); font-size: 14px; margin-top: 2px; }
+      .a-faire.faite .titre-brio { text-decoration: line-through; opacity: .6; }
+      .a-faire .bande { align-self: stretch; width: 5px; border-radius: 2px; }
+      .couleurs { display: flex; flex-wrap: wrap; gap: 10px 20px; padding: 14px 16px; }
+      .couleurs label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+      details.passes { margin-top: 14px; }
+      details.passes summary { cursor: pointer; color: var(--c-discret); margin-bottom: 8px; }
+      @media (max-width: 700px) { .tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .semaine { grid-template-columns: 1fr; } .semaine .case { min-height: 0; } .semaine .puce-ev { display: block; } }
   
       @media (max-width: 640px) {
         .case { min-height: 52px; align-items: center; padding: 4px 2px; }
@@ -1973,9 +2026,10 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
       const poids = e.poids === "formatif" ? "Formatif" : e.poids !== null ? `${fmtNombre(e.poids)} %` : "";
       const meta = [esc(e.cours.court), esc(e.cours.code || ""), e.equipe ? "en équipe" : "individuel"]
         .filter(Boolean).join(" · ");
-      return `<a class="carte remise" href="${esc(e.url)}">
+      const type = e.examen ? "Examen" : "Remise";
+      return `<a class="carte remise${estFait(e) ? " faite" : ""}" href="${esc(e.url)}">
         <div class="bande" style="background:${e.cours.couleur}"></div>
-        <div class="texte"><h3 class="titre-brio">${esc(e.titre)}</h3><div class="meta">${meta}</div></div>
+        <div class="texte"><h3 class="titre-brio"><i class="emoji" title="${type}">${e.examen ? EMOJI.examen : EMOJI.remise}</i>${esc(e.titre)}</h3><div class="meta">${type} · ${meta}</div></div>
         <div class="droite"><span class="heure">${fmtHeure(e.date)}</span>
           ${poids ? `<span class="etiquette">${poids}</span>` : ""}</div>
       </a>`;
@@ -1993,31 +2047,101 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
       }
       const auj = jourDe(new Date());
       const maintenant = new Date();
-      const legende = cours.map((c) => `<span><i style="background:${c.couleur}"></i>${esc(c.court)}</span>`).join("");
+      const legende = cours.map((c) => `<label title="Changer la couleur de ${esc(c.court)}"><input type="color" data-couleur="${esc(c.idSite)}" value="${c.couleur}">${esc(c.court)}</label>`).join("")
+        + `<span>${EMOJI.examen} Examen</span><span>${EMOJI.remise} Remise</span>`;
+      const vues = `<div class="vues" role="group" aria-label="Vue">${[["jour", "Jour"], ["semaine", "Semaine"], ["mois", "Mois"]]
+        .map(([v, n]) => `<button data-vue-cal="${v}"${cal.vue === v ? ' class="actif" aria-pressed="true"' : ""}>${n}</button>`).join("")}</div>`;
+      const puce = (e) => `<span class="puce-ev${e.date < maintenant ? " passee" : ""}" style="--c:${e.cours.couleur}"
+          title="${e.examen ? "Examen" : "Remise"} · ${esc(e.cours.court)} : ${esc(e.titre)}, ${fmtHeure(e.date)}">${e.examen ? EMOJI.examen : EMOJI.remise} <b>${esc(e.cours.court)}</b> ${esc(e.titre)}</span>`;
+      const tete = (titre, etiquettePrec, etiquetteSuiv) => `<div class="cal-tete"><h2 class="titre-brio">${titre}</h2>
+          ${vues}
+          <button class="bouton2" data-cal="-1" aria-label="${etiquettePrec}">‹</button>
+          <button class="bouton2" data-cal="0">Aujourd'hui</button>
+          <button class="bouton2" data-cal="1" aria-label="${etiquetteSuiv}">›</button></div>
+        <div class="legende">${legende}</div>`;
+      const choisisJour = parJour.get(cal.choisi) || [];
+      const dateJour = new Date(cal.choisi + "T12:00:00");
+      const detailJour = `<div class="jour"><h2 class="titre-brio">${fmtJour(dateJour)}</h2>
+          <span class="surtitre">${choisisJour.length ? choisisJour.length + " évaluation" + (choisisJour.length > 1 ? "s" : "") : "Rien de prévu"}</span></div>
+        ${choisisJour.map(carteRemise).join("")}`;
+      if (cal.vue === "jour") {
+        return tete(fmtJour(dateJour), "Jour précédent", "Jour suivant") + `<div class="detail" style="margin-top:8px">${detailJour}</div>`;
+      }
+      if (cal.vue === "semaine") {
+        const t0 = Date.UTC(cal.annee, cal.mois, Number(cal.choisi.slice(8, 10)), 12);
+        const debut = t0 - new Date(t0).getUTCDay() * 86400000;
+        const jours7 = Array.from({ length: 7 }, (_, i) => new Date(debut + i * 86400000));
+        const nomsJ = ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."];
+        const casesS = jours7.map((d, i) => {
+          const k = d.toISOString().slice(0, 10);
+          const evs = parJour.get(k) || [];
+          const classes = ["case", k === auj ? "auj" : "", k === cal.choisi ? "choisi" : ""].filter(Boolean).join(" ");
+          return `<button class="${classes}" data-jour="${k}" aria-label="${k}, ${evs.length} évaluation(s)">
+            <span class="surtitre">${nomsJ[i]}</span><span class="num-jour">${d.getUTCDate()}</span>${evs.map(puce).join("")}</button>`;
+        }).join("");
+        const fmtC = (d) => `${d.getUTCDate()} ${NOMS_MOIS[d.getUTCMonth()]}`;
+        const titreS = `Semaine du ${fmtC(jours7[0])} au ${fmtC(jours7[6])}`;
+        return tete(titreS, "Semaine précédente", "Semaine suivante") + `<div class="semaine">${casesS}</div><div class="detail">${detailJour}</div>`;
+      }
       const entetes = ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."]
         .map((j) => `<div class="nom-jour">${j}</div>`).join("");
       const cases = semainesDuMois(cal.annee, cal.mois).flat().map((j) => {
         const evs = parJour.get(j.cle) || [];
         const classes = ["case", j.dansMois ? "" : "hors", j.cle === auj ? "auj" : "", j.cle === cal.choisi ? "choisi" : ""]
           .filter(Boolean).join(" ");
-        const puces = evs.map((e) => `<span class="puce-ev${e.date < maintenant ? " passee" : ""}" style="--c:${e.cours.couleur}"
-          title="${esc(e.cours.court)} : ${esc(e.titre)}, ${fmtHeure(e.date)}"><b>${esc(e.cours.court)}</b> ${esc(e.titre)}</span>`).join("");
+        const puces = evs.map(puce).join("");
         const points = evs.map((e) => `<span class="point" style="background:${e.cours.couleur}"></span>`).join("");
         return `<button class="${classes}" data-jour="${j.cle}" aria-label="${j.cle}, ${evs.length} évaluation(s)">
           <span class="num-jour">${j.jour}</span>${puces}<span class="points">${points}</span></button>`;
       }).join("");
-      const choisis = parJour.get(cal.choisi) || [];
-      const dateChoisie = new Date(cal.choisi + "T12:00:00");
-      const detail = `<div class="jour"><h2 class="titre-brio">${fmtJour(dateChoisie)}</h2>
-          <span class="surtitre">${choisis.length ? choisis.length + " évaluation" + (choisis.length > 1 ? "s" : "") : "Rien de prévu"}</span></div>
-        ${choisis.map(carteRemise).join("")}`;
-      return `<div class="cal-tete"><h2 class="titre-brio">${NOMS_MOIS[cal.mois].replace(/^./, (c) => c.toUpperCase())} ${cal.annee}</h2>
-          <button class="bouton2" data-cal="-1" aria-label="Mois précédent">‹</button>
-          <button class="bouton2" data-cal="0">Aujourd'hui</button>
-          <button class="bouton2" data-cal="1" aria-label="Mois suivant">›</button></div>
-        <div class="legende">${legende}</div>
-        <div class="mois">${entetes}${cases}</div>
-        <div class="detail">${detail}</div>`;
+      return tete(`${NOMS_MOIS[cal.mois].replace(/^./, (c) => c.toUpperCase())} ${cal.annee}`, "Mois précédent", "Mois suivant")
+        + `<div class="mois">${entetes}${cases}</div>
+        <div class="detail">${detailJour}</div>`;
+    }
+
+    // Tableau de bord de la session : examens et remises qui restent, à cocher ----
+
+    function vueTableau(cours) {
+      const maintenant = new Date();
+      const tous = evenements(cours).filter((e) => e.poids !== "formatif");
+      const avenir = tous.filter((e) => e.date >= maintenant);
+      const passes = tous.filter((e) => e.date < maintenant);
+      const restants = avenir.filter((e) => !estFait(e));
+      const examensRestants = restants.filter((e) => e.examen).length;
+      const remisesRestantes = restants.length - examensRestants;
+      const nbFaits = passes.length + avenir.filter(estFait).length;
+      const pct = tous.length ? Math.round((nbFaits / tous.length) * 100) : 0;
+      const prochaine = restants[0];
+      const tuile = (titre, valeur, petit, extra = "") => `<div class="carte tuile"><div class="surtitre">${titre}</div>
+        <div class="valeur">${valeur}</div>${petit ? `<div class="petit">${petit}</div>` : ""}${extra}</div>`;
+      const tuiles = `<div class="tuiles">
+        ${tuile(`${EMOJI.examen} Examens restants`, examensRestants, examensRestants === 1 ? "examen à venir" : "examens à venir")}
+        ${tuile(`${EMOJI.remise} Remises restantes`, remisesRestantes, remisesRestantes === 1 ? "travail à remettre" : "travaux à remettre")}
+        ${tuile("✅ Faits", `${nbFaits} / ${tous.length}`, `${pct} % de la session`, `<div class="barre"><i style="width:${pct}%"></i></div>`)}
+        ${tuile("⏰ Prochaine échéance", prochaine ? esc(relatif(ecartJours(prochaine.date)).replace(/^./, (c) => c.toUpperCase())) : "Aucune",
+          prochaine ? `${prochaine.examen ? EMOJI.examen : EMOJI.remise} ${esc(prochaine.cours.court)} : ${esc(prochaine.titre)}` : "Tout est fait !")}
+      </div>`;
+      const ligne = (e, modifiable) => {
+        const n = ecartJours(e.date);
+        const classe = n <= 2 ? "urgent" : n <= 7 ? "proche" : "";
+        const poids = e.poids !== null && e.poids !== "formatif" ? ` · ${fmtNombre(e.poids)} %` : "";
+        return `<label class="carte a-faire${estFait(e) || !modifiable ? " faite" : ""}">
+          <input type="checkbox" data-fait="${esc(e.cle)}"${estFait(e) || !modifiable ? " checked" : ""}${modifiable ? "" : " disabled"}>
+          <span class="bande" style="background:${e.cours.couleur}"></span>
+          <span class="texte"><span class="titre-brio">${e.examen ? EMOJI.examen : EMOJI.remise} ${esc(e.titre)}</span>
+            <span class="meta" style="display:block">${esc(e.cours.court)} · ${fmtJour(e.date)}, ${fmtHeure(e.date)}${poids}
+            ${modifiable ? ` · <span class="${classe}">${relatif(n)}</span>` : ""}</span></span>
+        </label>`;
+      };
+      const couleurs = `<div class="carte couleurs">${cours.map((c) => `<label><input type="color" data-couleur="${esc(c.idSite)}" value="${c.couleur}">${esc(c.court)}</label>`).join("")}
+        <button class="outil" data-action="couleurs-defaut" style="padding:0">Couleurs par défaut</button></div>`;
+      return `${tuiles}
+        <div class="jour"><h2 class="titre-brio">À faire cette session</h2><span class="surtitre">Coche ce qui est fait</span></div>
+        ${avenir.length ? avenir.map((e) => ligne(e, true)).join("") : `<div class="info">Aucune évaluation à venir.</div>`}
+        ${passes.length ? `<details class="passes"><summary>Évaluations passées (${passes.length}), comptées comme faites</summary>
+          ${passes.map((e) => ligne(e, false)).join("")}</details>` : ""}
+        <div class="jour"><h2 class="titre-brio">Couleurs des cours</h2></div>
+        ${couleurs}`;
     }
   
     function vueEcheances(cours, jours) {
@@ -2490,6 +2614,7 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
             <div class="menu">
               <button class="onglet actif" data-vue="echeances">À venir</button>
               <button class="onglet" data-vue="calendrier">Calendrier</button>
+              <button class="onglet" data-vue="tableau">Tableau de bord</button>
               <button class="outil btn-agenda" data-action="agenda" hidden>📅 Ajouter à mon agenda</button>
               <span class="maj"></span>
               <button class="outil" data-action="rafraichir" style="color:var(--c-sur-fonce)">Actualiser</button>
@@ -2507,7 +2632,7 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
       let vue = "echeances";
       let joursAVenir = JOURS_A_VENIR;
       const aujourdhui = () => jourDe(new Date());
-      const cal = { annee: 0, mois: 0, choisi: "" };
+      const cal = { annee: 0, mois: 0, choisi: "", vue: ["jour", "semaine", "mois"].includes(lirePerso(CLE_VUE_CAL, "mois")) ? lirePerso(CLE_VUE_CAL, "mois") : "mois" };
       function calSur(cle) {
         cal.annee = Number(cle.slice(0, 4));
         cal.mois = Number(cle.slice(5, 7)) - 1;
@@ -2528,7 +2653,7 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
         if (forcer) corps.innerHTML = `<div class="info">Chargement…</div>`;
         try {
           const cours = await donnees(forcer);
-          const urgents = echeances(cours, new Date(), 7).length;
+          const urgents = echeances(cours, new Date(), 7).filter((e) => !estFait(e)).length;
           pastille.hidden = !urgents;
           pastille.textContent = urgents;
           declencheur.title = `${urgents} remise(s) dans les 7 prochains jours`;
@@ -2536,6 +2661,7 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
           if (!fond.hidden) {
             const haut = corps.scrollTop;
             corps.innerHTML = vue === "calendrier" ? (exportOuvert ? vueExport(cours, optionsExport, agendaChoisi) : vueCalendrier(cours, cal))
+              : vue === "tableau" ? vueTableau(cours)
               : vueEcheances(cours, joursAVenir);
             corps.scrollTop = garderDefilement ? haut : 0;
           }
@@ -2578,6 +2704,23 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
         afficher(false);
       });
       corps.addEventListener("change", (e) => {
+        const coul = e.target.closest("[data-couleur]");
+        if (coul) {
+          const perso = { ...lirePerso(CLE_COULEURS) };
+          perso[coul.dataset.couleur] = coul.value;
+          ecrirePerso(CLE_COULEURS, perso);
+          (memoire ? memoire.cours : []).forEach((c) => { if (c.idSite === coul.dataset.couleur) c.couleur = coul.value; });
+          afficher(false, true);
+          return;
+        }
+        const fait = e.target.closest("[data-fait]");
+        if (fait) {
+          if (fait.checked) faits[fait.dataset.fait] = Date.now();
+          else delete faits[fait.dataset.fait];
+          ecrirePerso(CLE_FAITS, { ...faits });
+          afficher(false, true);
+          return;
+        }
         const opt = e.target.closest("[data-export-opt]");
         if (!opt) return;
         optionsExport[opt.dataset.exportOpt] = opt.type === "checkbox" ? opt.checked : opt.value;
@@ -2589,6 +2732,19 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
         const nav = e.target.closest("[data-cal]");
         const avenir = e.target.closest("[data-avenir]");
         const agenda = e.target.closest("[data-agenda]");
+        const vueCal = e.target.closest("[data-vue-cal]");
+        if (e.target.closest('[data-action="couleurs-defaut"]')) {
+          ecrirePerso(CLE_COULEURS, {});
+          (memoire ? memoire.cours : []).forEach((c) => { c.couleur = c.couleurDefaut; });
+          afficher(false, true);
+          return;
+        }
+        if (vueCal) {
+          cal.vue = vueCal.dataset.vueCal;
+          ecrirePerso(CLE_VUE_CAL, cal.vue);
+          afficher(false, true);
+          return;
+        }
         if (agenda) {
           agendaChoisi = agenda.dataset.agenda;
           donnees(false).then((cours) => {
@@ -2604,9 +2760,12 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
         } else if (nav) {
           const pas = Number(nav.dataset.cal);
           if (pas === 0) calSur(aujourdhui());
-          else {
+          else if (cal.vue === "mois") {
             const d = new Date(Date.UTC(cal.annee, cal.mois + pas, 1, 12));
             calSur(d.toISOString().slice(0, 10));
+          } else {
+            const t = Date.UTC(cal.annee, cal.mois, Number(cal.choisi.slice(8, 10)), 12) + pas * (cal.vue === "semaine" ? 7 : 1) * 86400000;
+            calSur(new Date(t).toISOString().slice(0, 10));
           }
         } else return;
         afficher(false, true);

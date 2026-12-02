@@ -5,6 +5,8 @@ Un script, **« La face cachée de Brio »**, qui améliore l'affichage de [Brio
 - **Festival de Sciences et Génie :** un thème avec le logo du Festival en fond d'écran, et un bouton « Festival » avec l'horaire des activités (WikiWars, GeoGuessr, Génie en herbe, Improvisation). Il met en évidence les matchs de ton bac.
 - **Autres thèmes :** soir de match du Canadien, synthwave, saisons automatiques, météo en direct (bouton 🎨 en bas à gauche). La grande bannière en haut des pages change avec le thème : score et prochains matchs du CH, météo du moment, saison du jour…
 - **Échéances et calendrier :** un panneau avec les remises des 30 prochains jours (et un bouton pour voir les 30 suivants), le calendrier de tous tes cours et des liens directs vers les évaluations. Le bouton « 📅 Ajouter à mon agenda » de l'onglet Calendrier exporte tes remises vers Google Agenda, Apple Calendrier, Samsung Calendrier ou Outlook.
+- **Vues et couleurs (nouveau, 1.5.0) :** le calendrier s'affiche par jour, par semaine ou par mois, chaque cours a la couleur de ton choix, et un émoji distingue les examens (📝) des remises (📤).
+- **Tableau de bord (nouveau, 1.5.0) :** coche ce que tu as fini et vois combien d'examens et de remises il te reste, ta progression dans la session et ta prochaine échéance.
 - **Notes :** ta note cumulée et ta cote à côté de chaque cours dans la liste « Sites de cours ».
 - **Note à viser :** sur la page Résultats d'un cours, le pourcentage à obtenir sur chaque évaluation restante pour monter d'une cote, en tenant compte du seuil de réussite des examens quand le cours en a un.
 
@@ -29,7 +31,7 @@ Ajoute l'extension à ton navigateur :
 
 Clique sur ce lien, puis sur **Installer** dans la page de Tampermonkey qui s'ouvre :
 
-👉 [Installer « La face cachée de Brio »](https://raw.githubusercontent.com/Quentin-rib/Best_Brio/main/brio-festival.user.js)
+👉 [Installer « La face cachée de Brio »](https://raw.githubusercontent.com/Quentin-rib/La-face-cachee-de-Brio/main/brio-festival.user.js)
 
 Au premier clic sur le bouton « Festival », choisis ton bac. Tu pourras le changer plus tard avec « Changer de bac ».
 
