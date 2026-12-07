@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         La face cachée de Brio
 // @namespace    lecteur-brio
-// @version      1.6.1
+// @version      1.6.2
 // @description  Tout-en-un pour Brio : thèmes (Festival, Canadien, synthwave, saisons, météo), horaire du Festival de Sciences et Génie selon ton bac, panneau des échéances et du calendrier (vues jour, semaine, mois, couleur par cours, tableau de bord de la session), note à viser sur la page Résultats (avec le seuil des examens). Lecture seule, rien n'est modifié sur Brio.
 // @match        https://www.brioeducation.ca/*
 // @homepageURL  https://github.com/Quentin-rib/La-face-cachee-de-Brio
@@ -182,6 +182,11 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
         h1::after { content: " 🔔"; font-size: .55em; vertical-align: middle; }
         /* Jaune réservé aux titres : les autres textes « couleur titre » de Brio passent en blanc */
         [data-lbt-fg="titre"]:not(h1, h2, h3, h4, [class*="titre"], [class*="title"]) { color: #ffffff !important; }
+        /* Logo de l'Université Laval (bandeau de « Mon espace ») en blanc, sur un cadre sombre */
+        .p-bandeau-espace-partenaire__logo { filter: brightness(0) invert(1) !important; }
+        /* Nouveautés des forums (titre, icône et texte) en blanc ; la pastille rouge reste rouge */
+        [class*="p-template-nouveaute-site"]:not([class*="pastille"]), [class*="p-template-nouveaute-site"] :not(.p-pastille-notification, .p-pastille-notification *) { color: #ffffff !important; }
+        [class*="p-template-nouveaute-site__icone"] svg, [class*="p-template-nouveaute-site__icone"] svg * { stroke: #ffffff !important; color: #ffffff !important; }
         a:hover { text-decoration-color: #f2c14e !important; }
         ::selection { background: #7b3fb5 !important; color: #ffffff !important; }
         ::-webkit-scrollbar { width: 12px; height: 12px; }
