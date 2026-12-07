@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         La face cachée de Brio
 // @namespace    lecteur-brio
-// @version      1.5.2
+// @version      1.6.0
 // @description  Tout-en-un pour Brio : thèmes (Festival, Canadien, synthwave, saisons, météo), horaire du Festival de Sciences et Génie selon ton bac, panneau des échéances et du calendrier (vues jour, semaine, mois, couleur par cours, tableau de bord de la session), note à viser sur la page Résultats (avec le seuil des examens). Lecture seule, rien n'est modifié sur Brio.
 // @match        https://www.brioeducation.ca/*
 // @homepageURL  https://github.com/Quentin-rib/La-face-cachee-de-Brio
@@ -1676,6 +1676,12 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
       return v ? new Date(v) : null;
     }
   
+    /** Début de la période d'évaluation (examens, quiz) ; null pour une simple remise. */
+    function debutPeriode(ev) {
+      const v = premier(ev, "parametresEvaluationGroupe.0.periodeEvaluation.horodateDebut");
+      return v ? new Date(v) : null;
+    }
+
     /** Examen ou remise, d'après le titre de l'évaluation. */
     const MOTIF_EXAMEN = /\b(examens?|intra|partiel|partielle)\b/i;
     const EMOJI = { examen: "📝", remise: "📤" };
@@ -1698,6 +1704,7 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
             cours: c,
             titre,
             date: d,
+            debut: (() => { const x = debutPeriode(ev); return x && x < d ? x : null; })(),
             examen: MOTIF_EXAMEN.test(titre),
             cle: `${c.idSite}:${idEval || titre + "@" + d.toISOString()}`,
             poids: ev.formative ? "formatif" : nombre(premier(ev, "ponderation.valeur")),
@@ -1825,6 +1832,14 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
     // Affichage (style Brio, ou thème du script « Brio : thèmes ») ------
   
     const fmtNombre = (n, dec = 1) => n.toLocaleString("fr-CA", { maximumFractionDigits: dec });
+    /** « 12 h 40 – 15 h 20 » le même jour ; sinon « mar. 1 déc. 8 h 30 → 10 h 20 » ; une remise : son heure seule. */
+    const memeJour = (a, b) => a.toLocaleDateString("en-CA", { timeZone: FUSEAU }) === b.toLocaleDateString("en-CA", { timeZone: FUSEAU });
+    const fmtPlage = (e) => {
+      if (!e.debut) return fmtHeure(e.date);
+      if (memeJour(e.debut, e.date)) return `${fmtHeure(e.debut)} – ${fmtHeure(e.date)}`;
+      const jourCourt = e.debut.toLocaleDateString("fr-CA", { timeZone: FUSEAU, weekday: "short", day: "numeric", month: "short" });
+      return `${jourCourt} ${fmtHeure(e.debut)} → ${fmtHeure(e.date)}`; // période sur plusieurs jours : finit le jour affiché
+    };
     const fmtHeure = (d) => d.toLocaleTimeString("fr-CA", { timeZone: FUSEAU, hour: "numeric", minute: "2-digit" })
       .replace(":", " h ").replace(" h 00", " h");
     const fmtJour = (d) => {
@@ -2030,7 +2045,7 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
       return `<a class="carte remise${estFait(e) ? " faite" : ""}" href="${esc(e.url)}">
         <div class="bande" style="background:${e.cours.couleur}"></div>
         <div class="texte"><h3 class="titre-brio"><i class="emoji" title="${type}">${e.examen ? EMOJI.examen : EMOJI.remise}</i>${esc(e.titre)}</h3><div class="meta">${type} · ${meta}</div></div>
-        <div class="droite"><span class="heure">${fmtHeure(e.date)}</span>
+        <div class="droite"><span class="heure">${fmtPlage(e)}</span>
           ${poids ? `<span class="etiquette">${poids}</span>` : ""}</div>
       </a>`;
     }
@@ -2052,7 +2067,7 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
       const vues = `<div class="vues" role="group" aria-label="Vue">${[["jour", "Jour"], ["semaine", "Semaine"], ["mois", "Mois"]]
         .map(([v, n]) => `<button data-vue-cal="${v}"${cal.vue === v ? ' class="actif" aria-pressed="true"' : ""}>${n}</button>`).join("")}</div>`;
       const puce = (e) => `<span class="puce-ev${e.date < maintenant ? " passee" : ""}" style="--c:${e.cours.couleur}"
-          title="${e.examen ? "Examen" : "Remise"} · ${esc(e.cours.court)} : ${esc(e.titre)}, ${fmtHeure(e.date)}">${e.examen ? EMOJI.examen : EMOJI.remise} <b>${esc(e.cours.court)}</b> ${esc(e.titre)}</span>`;
+          title="${e.examen ? "Examen" : "Remise"} · ${esc(e.cours.court)} : ${esc(e.titre)}, ${fmtPlage(e)}">${e.examen ? EMOJI.examen : EMOJI.remise} <b>${esc(e.cours.court)}</b> ${esc(e.titre)}</span>`;
       const tete = (titre, etiquettePrec, etiquetteSuiv) => `<div class="cal-tete"><h2 class="titre-brio">${titre}</h2>
           ${vues}
           <button class="bouton2" data-cal="-1" aria-label="${etiquettePrec}">‹</button>
@@ -2129,7 +2144,7 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
           <input type="checkbox" data-fait="${esc(e.cle)}"${estFait(e) || !modifiable ? " checked" : ""}${modifiable ? "" : " disabled"}>
           <span class="bande" style="background:${e.cours.couleur}"></span>
           <span class="texte"><span class="titre-brio">${e.examen ? EMOJI.examen : EMOJI.remise} ${esc(e.titre)}</span>
-            <span class="meta" style="display:block">${esc(e.cours.court)} · ${fmtJour(e.date)}, ${fmtHeure(e.date)}${poids}
+            <span class="meta" style="display:block">${esc(e.cours.court)} · ${fmtJour(e.date)}, ${fmtPlage(e)}${poids}
             ${modifiable ? ` · <span class="${classe}">${relatif(n)}</span>` : ""}</span></span>
         </label>`;
       };
@@ -2207,10 +2222,13 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
         "METHOD:PUBLISH", "X-WR-CALNAME:Brio - Échéances", `X-WR-TIMEZONE:${FUSEAU}`];
       for (const e of evs) {
         const fin = e.date;
-        const debut = new Date(fin.getTime() - 30 * 60000); // un bloc de 30 minutes qui finit à l'heure de remise
+        // Examen ou quiz : sa vraie période (si elle tient dans la journée) ; remise : un bloc de 30 minutes qui finit à l'heure de remise
+        const debut = e.debut && memeJour(e.debut, fin) ? e.debut : new Date(fin.getTime() - 30 * 60000);
         const poids = e.poids === "formatif" ? "formatif" : e.poids !== null ? `${fmtNombre(e.poids)} %` : "";
         const description = [
-          `À remettre le ${fmtJour(fin)} à ${fmtHeure(fin)}`,
+          !e.debut ? `À remettre le ${fmtJour(fin)} à ${fmtHeure(fin)}`
+            : memeJour(e.debut, fin) ? `${fmtJour(fin)}, ${fmtPlage(e)}`
+              : `Du ${fmtJour(e.debut)}, ${fmtHeure(e.debut)}, au ${fmtJour(fin)}, ${fmtHeure(fin)}`,
           `${e.cours.nom}${e.cours.code ? ` (${e.cours.code})` : ""}`,
           [poids && `Pondération : ${poids}`, e.equipe ? "En équipe" : "Individuel"].filter(Boolean).join(" · "),
           e.url,
@@ -2403,7 +2421,8 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
   
     const estExamen = (e) => /\bexamens?\b/i.test(e.titre || "");
   
-    function cibleCoteSuivante(r, bareme, seuil) {
+    /** Cible pour la cote choisie (lettreVisee), ou par défaut la cote juste au-dessus de la cote actuelle. */
+    function cibleCoteSuivante(r, bareme, seuil, lettreVisee) {
       const evals = (premier(r, "resultatsEvaluationsApprenantAbrege") || [])
         .filter((e) => e.sommativePonderation && !e.formative && nombre(premier(e, "ponderation.valeur")));
       const poids = (e) => premier(e, "ponderation.valeur");
@@ -2417,11 +2436,15 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
       const croissant = [...bareme].sort((a, b) => a[1] - b[1]);
       const actuelle = evalue ? lettrePour((note / evalue) * 100, bareme) : croissant[0][0];
       const i = croissant.findIndex(([l]) => l === actuelle);
-      const garder = i === croissant.length - 1; // déjà la meilleure cote : on montre ce qu'il faut pour la garder
-      const [lettre, minimum] = croissant[garder ? i : i + 1];
+      const iSuivante = Math.min(i + 1, croissant.length - 1); // déjà la meilleure cote : on montre ce qu'il faut pour la garder
+      const iChoisie = croissant.findIndex(([l]) => l === lettreVisee);
+      const iCible = iChoisie > 0 ? iChoisie : iSuivante;
+      const garder = iCible <= i; // cote visée déjà atteinte (ou plus basse) : ce qu'il faut pour la garder
+      const [lettre, minimum] = croissant[iCible];
       const objectif = (minimum * total) / 100 - note; // points à aller chercher sur ce qui reste
       const uniforme = (objectif / reste) * 100;
-      const c = { lettre, garder, actuelle, seuil, examen: uniforme, autre: uniforme, seuilExam: null, ids: new Set() };
+      const c = { lettre, garder, actuelle, seuil, examen: uniforme, autre: uniforme, seuilExam: null, ids: new Set(),
+        suivante: croissant[iSuivante][0], choisie: iChoisie > 0 };
       restantes.forEach((e) => c.ids.add(e.idEvaluation));
   
       // Seuil sur les examens : seulement quand la cible est la note de passage (D), la plus basse après l'échec.
@@ -2534,22 +2557,87 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
         cellules.push([tr, td]);
       }));
 
-      if (!lignes.length && !cellules.length) return;
+      if (!lignes.length && !cellules.length) {
+        if (contexteCibles && contexteCibles.idSite === idSite && !document.querySelector(".lbt-choix-cote")) rendreCibles();
+        return;
+      }
       const code = (document.body.innerText.match(/\b([A-Z]{2,4}-\d{4}) \(Groupe/) || [])[1];
       Promise.all([noteDuSite(idSite), baremeDuSite(idSite, code), seuilExamens(idSite)]).then(([r, bareme, seuil]) => {
-        const c = cibleCoteSuivante(r, bareme, seuil);
-        if (!c) return;
-        lignes.forEach((l) => {
-          const pastille = l.querySelector(".lbt-cible");
-          const contenu = l.querySelector(".p-element-liste-resultat-evaluations-participant__contenu");
-          if (remplirCible(pastille, c, idEvalDe(l), STYLE_CIBLE_LISTE) && contenu) contenu.appendChild(pastille);
-        });
-        cellules.forEach(([tr, td]) => {
-          const pastille = document.createElement("span");
-          pastille.className = "lbt-cible";
-          if (remplirCible(pastille, c, idEvalDe(tr))) td.appendChild(pastille);
-        });
+        contexteCibles = { idSite, r, bareme, seuil };
+        rendreCibles();
       }).catch(() => { /* pas de résultats accessibles : on n'affiche rien */ });
+    }
+
+    // Choix de la cote visée (menu au-dessus des résultats) : par défaut la cote supérieure,
+    // un choix fait pour un cours est retenu pour ce cours.
+    const CLE_COTE = "brio-cote-visee";
+    const lireCotes = () => { try { return (typeof GM_getValue === "function" && GM_getValue(CLE_COTE, null)) || {}; } catch (e) { return {}; } };
+    const coteChoisie = (idSite) => lireCotes()[idSite] || "";
+    function ecrireCote(idSite, lettre) {
+      const toutes = lireCotes();
+      if (lettre) toutes[idSite] = lettre; else delete toutes[idSite];
+      try { if (typeof GM_setValue === "function") GM_setValue(CLE_COTE, toutes); } catch (e) { /* rien */ }
+    }
+
+    let contexteCibles = null;
+    const STYLE_CHOIX = "display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:12px 0;padding:10px 14px;border-radius:8px;"
+      + "font-size:16px;background:var(--lbt-surface2,#eef2f6);color:var(--lbt-texte,#000);";
+    const STYLE_SELECT = "font:inherit;font-weight:600;padding:5px 8px;border-radius:6px;cursor:pointer;"
+      + "border:1px solid var(--lbt-bordure,#c9d2dc);background:var(--lbt-surface,#fff);color:var(--lbt-texte,#000);";
+
+    /** Menu « Cote visée » posé juste avant le tableau (affichage large) ou la liste (affichage étroit). */
+    function poserChoixCote(c) {
+      const { idSite, bareme } = contexteCibles;
+      const ancre = document.querySelector(`table ${TH_OBTENUE}`)
+        ? document.querySelector(`table ${TH_OBTENUE}`).closest("table")
+        : document.querySelector(".p-element-liste-resultat-evaluations-participant");
+      if (!ancre) return;
+      let boite = document.querySelector(".lbt-choix-cote");
+      if (!boite) {
+        boite = document.createElement("div");
+        boite.className = "lbt-choix-cote";
+        boite.setAttribute("style", STYLE_CHOIX);
+        boite.innerHTML = `<label style="font-weight:700">Cote visée <select style="${STYLE_SELECT}"></select></label>
+          <span class="lbt-cote-actuelle" style="opacity:.8"></span>`;
+        boite.querySelector("select").addEventListener("change", (e) => {
+          ecrireCote(contexteCibles.idSite, e.target.value);
+          rendreCibles();
+        });
+      }
+      if (boite.nextElementSibling !== ancre) ancre.before(boite);
+      const croissant = [...bareme].sort((a, b) => a[1] - b[1]);
+      const choix = c.choisie ? c.lettre : "";
+      const options = [`<option value="">Cote supérieure (${esc(c.suivante)})</option>`]
+        .concat([...croissant].slice(1).reverse().map(([l, min]) =>
+          `<option value="${esc(l)}">${esc(l)} (${fmtNombre(min)} % et plus)</option>`));
+      const select = boite.querySelector("select");
+      const html = options.join("");
+      if (select.dataset.options !== html) { select.innerHTML = html; select.dataset.options = html; }
+      select.value = choix;
+      boite.querySelector(".lbt-cote-actuelle").textContent = `Cote actuelle : ${c.actuelle}`;
+    }
+
+    /** Calcule la cible pour la cote choisie et remplit toutes les pastilles de la page. */
+    function rendreCibles() {
+      if (!contexteCibles) return;
+      const { idSite, r, bareme, seuil } = contexteCibles;
+      if (location.pathname.indexOf(`/sites/${idSite}/resultats`) !== 0) return;
+      const c = cibleCoteSuivante(r, bareme, seuil, coteChoisie(idSite));
+      if (!c) return;
+      poserChoixCote(c);
+      document.querySelectorAll(".p-element-liste-resultat-evaluations-participant").forEach((l) => {
+        const pastille = l.querySelector(".lbt-cible");
+        if (!pastille) return;
+        const contenu = l.querySelector(".p-element-liste-resultat-evaluations-participant__contenu");
+        if (remplirCible(pastille, c, idEvalDe(l), STYLE_CIBLE_LISTE)) { if (contenu && pastille.parentElement !== contenu) contenu.appendChild(pastille); }
+        else pastille.hidden = true;
+      });
+      document.querySelectorAll("td.lbt-td-cible").forEach((td) => {
+        const pastille = td.querySelector(".lbt-cible") || document.createElement("span");
+        pastille.className = "lbt-cible";
+        if (remplirCible(pastille, c, idEvalDe(td.closest("tr")))) { if (!pastille.parentElement) td.appendChild(pastille); }
+        else pastille.remove();
+      });
     }
 
     let notesPlanifiees = false;
