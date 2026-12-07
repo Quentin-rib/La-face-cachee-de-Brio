@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         La face cachée de Brio
 // @namespace    lecteur-brio
-// @version      1.6.2
+// @version      1.6.3
 // @description  Tout-en-un pour Brio : thèmes (Festival, Canadien, synthwave, saisons, météo), horaire du Festival de Sciences et Génie selon ton bac, panneau des échéances et du calendrier (vues jour, semaine, mois, couleur par cours, tableau de bord de la session), note à viser sur la page Résultats (avec le seuil des examens). Lecture seule, rien n'est modifié sur Brio.
 // @match        https://www.brioeducation.ca/*
 // @homepageURL  https://github.com/Quentin-rib/La-face-cachee-de-Brio
@@ -182,8 +182,10 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
         h1::after { content: " 🔔"; font-size: .55em; vertical-align: middle; }
         /* Jaune réservé aux titres : les autres textes « couleur titre » de Brio passent en blanc */
         [data-lbt-fg="titre"]:not(h1, h2, h3, h4, [class*="titre"], [class*="title"]) { color: #ffffff !important; }
-        /* Logo de l'Université Laval (bandeau de « Mon espace ») en blanc, sur un cadre sombre */
-        .p-bandeau-espace-partenaire__logo { filter: brightness(0) invert(1) !important; }
+        /* Logo de l'Université Laval (bandeau de « Mon espace ») dans ses couleurs, sur un cadre blanc liseré d'or */
+        .p-bandeau-espace-partenaire__frame-logo[data-lbt-bg] { background: #ffffff !important; border: 2px solid #f2c14e !important; box-shadow: 0 6px 18px rgba(0,0,0,.55) !important; }
+        /* Bande « Forum » sous chaque cours : un fond sombre liseré d'or, comme le bas de la carte */
+        .p-espace-partenaire-formation-utilisateur-multi__notifications { background: #231d33 !important; border: 1px solid #3e3456 !important; border-top: 2px solid #f2c14e !important; border-radius: 0 0 8px 8px !important; box-shadow: 0 6px 18px rgba(0,0,0,.55) !important; }
         /* Nouveautés des forums (titre, icône et texte) en blanc ; la pastille rouge reste rouge */
         [class*="p-template-nouveaute-site"]:not([class*="pastille"]), [class*="p-template-nouveaute-site"] :not(.p-pastille-notification, .p-pastille-notification *) { color: #ffffff !important; text-shadow: 0 1px 3px #000, 0 0 6px #000 !important; }
         [class*="p-template-nouveaute-site__icone"] svg, [class*="p-template-nouveaute-site__icone"] svg * { stroke: #ffffff !important; color: #ffffff !important; }
