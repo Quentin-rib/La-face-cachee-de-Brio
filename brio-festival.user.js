@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         La face cachée de Brio
 // @namespace    lecteur-brio
-// @version      1.6.0
+// @version      1.6.1
 // @description  Tout-en-un pour Brio : thèmes (Festival, Canadien, synthwave, saisons, météo), horaire du Festival de Sciences et Génie selon ton bac, panneau des échéances et du calendrier (vues jour, semaine, mois, couleur par cours, tableau de bord de la session), note à viser sur la page Résultats (avec le seuil des examens). Lecture seule, rien n'est modifié sur Brio.
 // @match        https://www.brioeducation.ca/*
 // @homepageURL  https://github.com/Quentin-rib/La-face-cachee-de-Brio
@@ -2382,10 +2382,10 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
     //   Calcul : quel pourcentage obtenir, partout pareil, sur les évaluations restantes
     //   pour atteindre la cote juste au-dessus de la cote actuelle.
   
-    // Règle de réussite de la page Évaluations (texte libre écrit par l'enseignant, placé n'importe où
-    // sur la page). On y cherche un seuil sur les examens, par ex. « double seuil de réussite [...]
+    // Règle de réussite écrite par l'enseignant sur la page Évaluations ou dans la page d'un examen
+    // (texte libre, placé n'importe où). On y cherche un seuil sur les examens, par ex. « double seuil de réussite [...]
     // moyenne pondérée obtenue aux examens [...] d'au moins 50 % » ou « 50 % sur le total du regroupement Examens ».
-    const DECLENCHEURS = /double seuil|seuils? de r[ée]ussite|pour r[ée]ussir|r[ée]ussite du cours/gi;
+    const DECLENCHEURS = /double seuil|seuils? de r[ée]ussite|seuils? (?:de passage|minimal|minimum)|note minimale|pour r[ée]ussir|r[ée]ussite du cours/gi;
     const SEUIL_EXAMENS = /(\d+(?:[.,]\d+)?)\s*%[^.;]{0,80}?examens?|examens?[^.;]{0,160}?(\d+(?:[.,]\d+)?)\s*%/i;
   
     /** Tout le texte d'une réponse de l'API (tous les blocs, HTML converti en texte). */
@@ -2409,17 +2409,33 @@ const PARTAGE_FESTIVAL = { mesMatchs: null };
       return null;
     }
   
+    const estExamen = (e) => /\bexamens?\b/i.test(e.titre || "");
+  
+    /** Texte de la page propre d'une évaluation (onglets « Description », « Directives », etc.). */
+    function texteEvaluation(idEvaluation) {
+      return get(`${API}/sites/sites/-/evaluations/${idEvaluation}`)
+        .then((d) => premier(d, "element.idPage", "idPage"))
+        .then((idPage) => idPage ? get(`${API}/sites/pages/${idPage}/`, { inclurecontenus: "true" }) : null)
+        .then((p) => p ? texteDe(p) : "")
+        .catch(() => "");
+    }
+  
+    // Le seuil peut être écrit sur la page Évaluations du cours, ou seulement dans la page d'un examen.
+    // On lit d'abord la page Évaluations ; si rien n'y est, on lit la page de chaque examen.
     const reglesExamens = new Map(); // idSite -> promesse du seuil en % (ou null)
     function seuilExamens(idSite) {
       if (!reglesExamens.has(idSite)) {
         reglesExamens.set(idSite, get(`${API}/sites/pages/${idSite}-hnikums801/`, { inclurecontenus: "true" })
           .then((p) => trouverSeuil(texteDe(p)))
-          .catch(() => null));
+          .catch(() => null)
+          .then((seuil) => seuil !== null ? seuil
+            : get(`${API}/sites/sites/${idSite}/evaluations/`, { sommativesPonderation: "false" })
+              .then((r) => Promise.all((r.elements || []).filter(estExamen).map((e) => texteEvaluation(e.idEvaluation))))
+              .then((textes) => textes.map(trouverSeuil).find((v) => v !== null) ?? null)
+              .catch(() => null)));
       }
       return reglesExamens.get(idSite);
     }
-  
-    const estExamen = (e) => /\bexamens?\b/i.test(e.titre || "");
   
     /** Cible pour la cote choisie (lettreVisee), ou par défaut la cote juste au-dessus de la cote actuelle. */
     function cibleCoteSuivante(r, bareme, seuil, lettreVisee) {
